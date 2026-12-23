@@ -1,12 +1,207 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-  <meta charset="UTF-8">
-  <title>메인 페이지</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>고양이의 하루 — 애니메이션 필름</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;background:#0d0b0a;overflow:hidden;font-family:"Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:#fff8ee}
+#stage{position:absolute;left:50%;top:50%;width:1600px;height:900px;margin:-450px 0 0 -800px;overflow:hidden;background:#161210;cursor:pointer}
+.scene{position:absolute;inset:0;overflow:hidden;visibility:hidden}
+.photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;will-change:transform}
+.shade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.72),rgba(0,0,0,.28) 42%,transparent 66%),linear-gradient(0deg,rgba(0,0,0,.45),transparent 40%)}
+.right .shade{transform:scaleX(-1)}
+.text{position:absolute;left:96px;bottom:130px;width:720px;text-shadow:0 2px 18px rgba(0,0,0,.6)}
+.right .text{left:auto;right:96px;text-align:right}
+.num{font-size:30px;font-weight:700;color:#ffb561;letter-spacing:6px}
+h2{font-size:70px;line-height:1.22;margin:14px 0 20px;word-break:keep-all}
+h2 span,h1 span{display:inline-block;white-space:pre;will-change:transform}
+.desc{font-size:31px;line-height:1.6;word-break:keep-all}
+.rule{height:5px;width:120px;background:#ffb561;transform-origin:left;margin-bottom:26px}
+.right .rule{margin-left:auto;transform-origin:right}
+.center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+h1{font-size:108px}
+.sub{font-size:36px;margin-top:22px;color:#e8d9c5}
+#fx{position:absolute;inset:0;pointer-events:none}
+.tips{display:grid;grid-template-columns:repeat(3,400px);gap:34px;margin-top:54px}
+.tip{background:#2a221d;border:1px solid #4b3d31;border-radius:28px;padding:36px 24px;font-size:29px;line-height:1.5;word-break:keep-all}
+.tip b{display:block;font-size:66px;margin-bottom:12px}
+.roll{position:absolute;left:0;right:0;top:0;text-align:center;font-size:27px;line-height:2.1;color:#e8d9c5}
+.roll h3{font-size:52px;color:#fff8ee;margin-bottom:30px}
+#grain{position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 180px rgba(0,0,0,.55)}
+#cover{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(13,11,10,.72);text-align:center;font-size:40px;font-weight:700}
+#cover b{display:block;margin:0 auto 24px;width:150px;line-height:150px;border-radius:50%;background:#ffb561;color:#161210;font-size:60px}
+#bar{position:absolute;left:0;right:0;bottom:0;height:74px;display:flex;align-items:center;gap:20px;padding:0 30px;background:linear-gradient(transparent,rgba(0,0,0,.75));transition:opacity .5s;font-size:22px;cursor:default}
+#bar button{background:none;border:0;color:#fff;font-size:28px;cursor:pointer;min-width:44px}
+#seek{flex:1;accent-color:#ffb561;cursor:pointer}
+.idle #bar{opacity:0}
+</style>
 </head>
 <body>
-  <p>안녕하세요</p>
-  <a href="about.html">About 페이지로 가기</a>
-  <a href="projects.html">Projects 페이지로 가기</a>
+<div id="stage">
+  <div id="scenes"></div>
+  <canvas id="fx" width="1600" height="900"></canvas>
+  <div id="grain"></div>
+  <div id="cover"><div><b>▶</b>소리와 함께 보기</div></div>
+  <div id="bar">
+    <button id="play" title="재생/일시정지 (Space)">❚❚</button>
+    <span id="time">0:00</span>
+    <input id="seek" type="range" min="0" step="0.1" value="0">
+    <button id="sound" title="배경음 켜기/끄기">🔇</button>
+    <button id="full" title="전체 화면 (F)">⛶</button>
+  </div>
+</div>
+<script>
+// [파일, 제목, 설명, 작가, 라이선스, 초점, 효과, 전환]
+const CATS=[
+ ['01_myanmar_stray','귀는 언제나\n깨어 있어요','쉬는 중에도 귀는 따로따로 움직이며\n주변의 소리를 살핍니다.','Jakub Hałun','CC BY-SA 4.0','65% 40%','spark','circle'],
+ ['02_slovenia_piran','높고 푹신한 곳이\n좋아','조금 높은 자리에서는 주변이 잘 보여\n마음을 놓을 수 있어요.','Jakub Hałun','CC BY 4.0','60% 45%','dust','slide'],
+ ['03_hanoi_sleeping','하루 12~16시간의\n꿀잠','온몸을 쭉 뻗고 잔다면\n그곳이 꽤 편안하다는 뜻이에요.','Jakub Hałun','CC BY 4.0','50% 55%','zzz','fade'],
+ ['04_chartreux','천천히 눈 깜빡,\n눈인사','느린 눈 깜빡임은 편안하다는 신호.\n똑같이 인사해 보세요.','Stephanemartin','CC BY-SA 3.0','50% 25%','heart','blink'],
+ ['05_colossus','지금은\n식빵 굽는 중','앞발을 몸 아래로 접으면\n따뜻하고 편안한 자세가 됩니다.','Collard','CC BY 3.0','50% 35%','steam','zoom'],
+ ['06_gato','햇살을 닮은\n치즈 고양이','주황 털 유전자는 X염색체에 있어\n치즈 고양이는 수컷이 더 많아요.','José Reynaldo da Fonseca','CC BY 2.5','50% 55%','spark','diag'],
+ ['07_golden_kitten','모든 게 궁금한\n아기 고양이','생후 2~7주는 세상에 익숙해지는\n중요한 사회화 시기입니다.','Marie-Lan Nguyen','CC BY 2.5','45% 20%','paw','slide'],
+ ['08_zanzibar','그늘 아래\n잠깐 쉼표','물을 적게 마시는 편이라\n깨끗한 물을 여러 곳에 두면 좋아요.','Timothy A. Gonsalves','CC BY-SA 4.0','50% 45%','leaf','circle'],
+ ['09_european_face','수염은\n또 하나의 감각','좁은 틈과 공기의 흐름을 알아차려요.\n절대 자르지 마세요.','Dario Crespi','CC BY-SA 4.0','55% 45%','ring','zoom'],
+ ['10_bishkek_grass','풀밭 위의\n벌렁','따뜻한 햇볕과 풀 냄새를\n온몸으로 즐기는 시간.','Nikolai Bulykin','CC BY-SA 4.0','60% 50%','leaf','diag']
+];
+const letters=s=>[...s].map(c=>c==='\n'?'<br>':`<span>${c}</span>`).join('');
+const br=s=>s.replace(/\n/g,'<br>');
+const scenes=[];
+const root=document.getElementById('scenes');
+function add(dur,html,o={}){
+  const el=document.createElement('section');el.className='scene '+(o.cls||'');el.innerHTML=html;root.appendChild(el);
+  const start=scenes.length?scenes.at(-1).start+scenes.at(-1).dur:0;
+  scenes.push({el,dur,start,...o});
+}
+const catSvg=`<svg width="360" height="300" viewBox="0 0 360 300" fill="none" stroke="#ffb561" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+<path class="draw" pathLength="1" d="M70 150 L62 30 L138 78 Q180 66 222 78 L298 30 L290 150 Q300 262 180 268 Q60 262 70 150Z"/>
+<path class="draw" pathLength="1" d="M168 188 L192 188 L180 202Z M180 202 Q168 224 150 212 M180 202 Q192 224 210 212"/>
+<path class="draw" pathLength="1" d="M110 190 L14 176 M110 208 L20 220 M250 190 L346 176 M250 208 L340 220"/>
+<ellipse class="eye" cx="128" cy="148" rx="13" ry="20" fill="#ffb561" stroke="none"/><ellipse class="eye" cx="232" cy="148" rx="13" ry="20" fill="#ffb561" stroke="none"/></svg>`;
+add(7,`<div class="center">${catSvg}<h1>${letters('고양이의 하루')}</h1><p class="sub">사진 10장으로 만나는 작은 친구들의 시간</p></div>`,{type:'intro',fx:'paw',trans:'fade'});
+CATS.forEach((c,i)=>add(6.5,
+ `<img class="photo" src="img/${c[0]}.jpg" alt="${c[1].replace('\n',' ')}" style="object-position:${c[5]}"><div class="shade"></div>
+  <div class="text"><div class="num">${String(i+1).padStart(2,'0')} / 10</div><h2>${letters(c[1])}</h2><div class="rule"></div><p class="desc">${br(c[2])}</p></div>`,
+ {type:'cat',i,fx:c[6],trans:c[7],cls:[1,2,3,5,8].includes(i)?'':(i%2?'right':'')}));
+add(9,`<div class="center"><h1 style="font-size:70px">${letters('함께 지낼 때 기억해요')}</h1><div class="tips">
+ ${[['🧅','양파·마늘·초콜릿은\n위험해요'],['💐','백합은 집에\n들이지 마세요'],['💧','깨끗한 물을\n여러 곳에'],['🪟','창문과 방충망\n추락 주의'],['🧺','화장실은\n고양이 수 + 1'],['🏥','소변을 못 보면\n바로 병원으로']]
+ .map(t=>`<div class="tip"><b>${t[0]}</b>${br(t[1])}</div>`).join('')}</div></div>`,{type:'tips',fx:'dust',trans:'slide'});
+add(12,`<div class="roll"><h3>사진 출처 · Wikimedia Commons</h3>${CATS.map((c,i)=>`${String(i+1).padStart(2,'0')}　${c[3]}　—　${c[4]}`).join('<br>')}
+ <br>영상에 맞게 크기 조정·잘라내기 · creativecommons.org/licenses<br><br><br><h3>오늘도 다정한 하루 되세요 🐾</h3></div>`,{type:'end',fx:'heart',trans:'fade'});
+
+const TOTAL=scenes.at(-1).start+scenes.at(-1).dur, TR=1.1;
+const clamp=v=>Math.max(0,Math.min(1,v)), ease=v=>1-Math.pow(1-clamp(v),3), io=v=>{v=clamp(v);return v<.5?4*v*v*v:1-Math.pow(-2*v+2,3)/2};
+const rnd=(n)=>{const x=Math.sin(n*127.1)*43758.5453;return x-Math.floor(x)};
+
+function transition(s,p){
+  const st=s.el.style, e=io(p);st.clipPath=st.transform=st.filter='';st.opacity=1;
+  if(p>=1)return;
+  if(s.trans==='circle')st.clipPath=`circle(${e*120}% at 70% 55%)`;
+  else if(s.trans==='slide')st.transform=`translateX(${(1-e)*100}%)`;
+  else if(s.trans==='diag')st.clipPath=`polygon(0 0,${e*250}% 0,${e*250-80}% 100%,0 100%)`;
+  else if(s.trans==='blink')st.clipPath=`ellipse(100% ${e*80}% at 50% 50%)`;
+  else if(s.trans==='zoom'){st.opacity=e;st.transform=`scale(${1.35-.35*e})`;st.filter=`blur(${(1-e)*14}px)`}
+  else st.opacity=e;
+}
+function content(s,t){
+  const el=s.el;
+  el.querySelectorAll('h1 span,h2 span').forEach((c,k)=>{
+    const p=ease((t-.55-k*.055)/.6);c.style.opacity=p;c.style.transform=`translateY(${(1-p)*48}px) rotate(${(1-p)*8}deg)`;});
+  if(s.type==='cat'){
+    const p=clamp(t/(s.dur+TR)), d=s.i%2?-1:1, z=s.i%3===0?1.04+.14*p:1.18-.12*p;
+    el.querySelector('.photo').style.transform=`scale(${z}) translate(${d*(p-.5)*2.2}%,${(p-.5)*-1.2}%)`;
+    el.querySelector('.num').style.opacity=ease((t-.4)/.6);
+    el.querySelector('.rule').style.transform=`scaleX(${ease((t-1.3)/.7)})`;
+    const desc=el.querySelector('.desc'),q=ease((t-1.6)/.8);desc.style.opacity=q;desc.style.transform=`translateY(${(1-q)*30}px)`;
+  }else if(s.type==='intro'){
+    el.querySelectorAll('.draw').forEach((a,k)=>{a.style.strokeDasharray=1;a.style.strokeDashoffset=1-io((t-k*.5)/1.6)});
+    const blink=[3.2,3.55,5.4].some(b=>Math.abs(t-b)<.11)?.08:1;
+    el.querySelectorAll('.eye').forEach(a=>{a.style.opacity=ease((t-1.8)/.5);a.style.transformBox='fill-box';a.style.transformOrigin='center';a.style.transform=`scaleY(${blink})`});
+    const sub=el.querySelector('.sub');sub.style.opacity=ease((t-2.2)/1);
+  }else if(s.type==='tips'){
+    el.querySelectorAll('.tip').forEach((a,k)=>{const p=clamp((t-1.2-k*.35)/.7),b=1+2.7*Math.pow(p-1,3)+1.7*Math.pow(p-1,2);
+      a.style.opacity=ease(p);a.style.transform=`translateY(${(1-b)*90}px) scale(${.7+.3*b})`});
+  }else{
+    const r=el.querySelector('.roll');r.style.transform=`translateY(${900-io(t/(s.dur-2.5))*(900+r.offsetHeight-650)}px)`;
+  }
+}
+
+const cv=document.getElementById('fx'),g=cv.getContext('2d');
+function text(str,x,y,size,a,rot=0,color='#fff'){g.save();g.globalAlpha=clamp(a);g.translate(x,y);g.rotate(rot);g.fillStyle=color;g.font=`700 ${size}px sans-serif`;g.textAlign='center';g.fillText(str,0,0);g.restore()}
+function paw(x,y,r,rot,a){g.save();g.translate(x,y);g.rotate(rot);g.globalAlpha=clamp(a);g.fillStyle='#ffd9a8';
+  g.beginPath();g.ellipse(0,r*.35,r*.62,r*.5,0,0,7);g.fill();
+  [[-.78,-.28],[-.28,-.72],[.28,-.72],[.78,-.28]].forEach(([dx,dy])=>{g.beginPath();g.ellipse(dx*r,dy*r,r*.23,r*.29,dx*.4,0,7);g.fill()});g.restore()}
+function effects(s,t){
+  g.clearRect(0,0,1600,900);
+  const fade=clamp((t-.8)/.8)*clamp((s.dur-t)/.8), right=s.el.classList.contains('right'), side=x=>right?1600-x:x;
+  // 모든 장면에 떠다니는 빛 입자
+  for(let k=0;k<28;k++){const x=(rnd(k)*1600+t*(12+rnd(k+9)*20))%1600,y=(rnd(k+3)*900-t*(8+rnd(k+5)*22)+1800)%900;
+    g.globalAlpha=.3*fade*(.5+.5*Math.sin(t*2+k));g.fillStyle='#ffe7c4';g.beginPath();g.arc(x,y,1.5+rnd(k+7)*3,0,7);g.fill()}
+  const loop=(k,len)=>((t/len+rnd(k+11))%1);
+  if(s.fx==='zzz')for(let k=0;k<4;k++){const p=(t*.35+k*.25)%1;text('Z',1080+p*190+Math.sin(p*9)*20,470-p*280,34+p*56,fade*Math.sin(p*Math.PI))}
+  if(s.fx==='heart')for(let k=0;k<12;k++){const p=loop(k,4);text('♥',side(900+rnd(k)*620)+Math.sin(t*2+k)*18,940-p*760,26+rnd(k+2)*30,fade*Math.sin(p*Math.PI),Math.sin(t+k)*.3,'#ff8f9c')}
+  if(s.fx==='leaf')for(let k=0;k<16;k++){const p=loop(k,5.5);g.save();g.translate(rnd(k)*1700-p*240+Math.sin(t*2+k)*30,p*1000-50);g.rotate(t*1.4+k);g.globalAlpha=.8*fade;g.fillStyle=k%2?'#a8d46f':'#e3c35b';g.beginPath();g.ellipse(0,0,17,7,0,0,7);g.fill();g.restore()}
+  if(s.fx==='spark')for(let k=0;k<14;k++){const p=(t*.7+rnd(k))%1;text('✦',side(820+rnd(k+1)*720),90+rnd(k+4)*700,18+rnd(k)*34,fade*Math.sin(p*Math.PI),p*2,'#ffe08a')}
+  if(s.fx==='steam'){g.strokeStyle='#fff';g.lineWidth=7;g.lineCap='round';for(let k=0;k<3;k++){const p=(t*.4+k*.33)%1,x=side(1180+k*80),y=300-p*180;g.globalAlpha=.6*fade*Math.sin(p*Math.PI);g.beginPath();g.moveTo(x,y);g.bezierCurveTo(x+35,y-30,x-35,y-60,x,y-95);g.stroke()}}
+  if(s.fx==='ring'){g.strokeStyle='#ffd9a8';g.lineWidth=4;for(let k=0;k<3;k++){const p=(t*.45+k/3)%1;g.globalAlpha=(1-p)*.8*fade;g.beginPath();g.arc(1040,560,30+p*320,0,7);g.stroke()}}
+  // 발자국 걸어가기
+  if(s.fx==='paw'){for(let k=0;k<14;k++){const age=t-.6-k*.32;if(age<0)continue;const x=70+k*112,y=s.type==='intro'?(k%2?800:755):(k%2?110:70);paw(x,y,26,Math.PI/2,Math.min(1,age*5)*clamp(1-(age-2.5))*.85)}}
+  g.globalAlpha=1;
+}
+
+let t=Number(new URLSearchParams(location.search).get('t'))||0, playing=false, last=null;
+const seek=document.getElementById('seek'),playBtn=document.getElementById('play'),timeEl=document.getElementById('time'),stage=document.getElementById('stage');
+seek.max=TOTAL;
+const fmt=s=>`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;
+function render(){
+  let idx=scenes.findIndex(s=>t<s.start+s.dur);if(idx<0)idx=scenes.length-1;
+  scenes.forEach((s,i)=>{
+    const local=t-s.start, on=i===idx||(i===idx-1&&t-scenes[idx].start<TR);
+    s.el.style.visibility=on?'visible':'hidden';
+    if(!on)return;
+    s.el.style.zIndex=i===idx?2:1;
+    transition(s,i===idx&&i?local/TR:1);content(s,local);
+  });
+  effects(scenes[idx],t-scenes[idx].start);
+  seek.value=t;timeEl.textContent=`${fmt(t)} / ${fmt(TOTAL)}`;playBtn.textContent=playing?'❚❚':(t>=TOTAL?'↻':'▶');
+}
+function tick(now){
+  if(playing&&last!==null){t=Math.min(TOTAL,t+Math.min(.1,(now-last)/1000));if(t>=TOTAL){playing=false;if(ac)master.gain.setTargetAtTime(0,ac.currentTime,.6)}}
+  last=now;render();requestAnimationFrame(tick);
+}
+function toggle(){if(cover.isConnected)return start();if(t>=TOTAL)t=0;playing=!playing;if(ac){master.gain.cancelScheduledValues(ac.currentTime);master.gain.value=1;playing?ac.resume():ac.suspend()}}
+// 시작 화면: 클릭해야 브라우저가 소리를 허용함
+const cover=document.getElementById('cover');
+function start(){cover.remove();t=0;playing=true;if(!ac)sound()}
+// 배경음: 외부 음원 없이 브라우저에서 합성 (오르골 느낌)
+let ac=null,timer=null,master=null;
+function sound(){
+  const b=document.getElementById('sound');
+  if(ac){clearInterval(timer);ac.close();ac=null;b.textContent='🔇';return}
+  ac=new AudioContext();b.textContent='🔊';master=ac.createGain();master.connect(ac.destination);
+  const notes=[523,659,784,988,880,784,659,587,523,587,659,784,698,659,587,494];let n=0,next=ac.currentTime+.1;
+  timer=setInterval(()=>{while(next<ac.currentTime+.3){
+    [[notes[n%16],.07],...(n%4?[]:[[[131,110,175,196][(n/4)%4],.09]])].forEach(([f,v])=>{const o=ac.createOscillator(),a=ac.createGain();o.frequency.value=f;
+      a.gain.setValueAtTime(0,next);a.gain.linearRampToValueAtTime(v,next+.02);a.gain.exponentialRampToValueAtTime(.001,next+1.6);o.connect(a).connect(master);o.start(next);o.stop(next+1.7)});
+    n++;next+=.5}},100);
+  if(!playing)ac.suspend();
+}
+function fit(){stage.style.transform=`scale(${Math.min(innerWidth/1600,innerHeight/900)})`}
+addEventListener('resize',fit);fit();
+if(t)cover.remove();
+stage.onclick=e=>{if(!e.target.closest('#bar'))toggle()};
+playBtn.onclick=toggle;
+seek.oninput=()=>{t=Number(seek.value)};
+document.getElementById('sound').onclick=sound;
+const full=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
+document.getElementById('full').onclick=full;
+addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();toggle()}if(e.key==='f')full();if(e.key==='ArrowRight')t=Math.min(TOTAL,t+5);if(e.key==='ArrowLeft')t=Math.max(0,t-5)});
+let idle;const wake=()=>{stage.classList.remove('idle');clearTimeout(idle);idle=setTimeout(()=>playing&&stage.classList.add('idle'),2500)};
+addEventListener('mousemove',wake);wake();
+// 사진을 모두 불러온 뒤 재생 시작
+Promise.all([...document.images].map(i=>i.decode().catch(()=>{}))).then(()=>requestAnimationFrame(tick));
+</script>
 </body>
 </html>
